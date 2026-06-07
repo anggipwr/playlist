@@ -1,26 +1,181 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --font-sans: 'Space Grotesk', sans-serif;
+  --font-display: 'Archivo Black', sans-serif;
+
+  --color-primary: #2563EB;
+  --color-primary-light: #3B82F6;
+  --color-primary-dark: #1D4ED8;
+  --color-accent: #06B6D4;
+  --color-bg: #F8FAFC;
+  --color-fg: #0F172A;
+  --color-muted: #64748B;
+  --color-card: #FFFFFF;
+  --color-danger: #EF4444;
+  --color-success: #10B981;
+
+  --shadow-solid: 6px 6px 0 #0F172A;
+  --shadow-solid-sm: 4px 4px 0 #0F172A;
+  --shadow-button: 4px 4px 0 #0F172A;
+  --shadow-button-hover: 2px 2px 0 #0F172A;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--color-fg);
+  background: var(--color-bg);
+  background-image:
+    radial-gradient(circle at 20% 80%, rgba(37, 99, 235, 0.12) 0%, transparent 45%),
+    radial-gradient(circle at 80% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.04) 0%, transparent 50%);
+  min-height: 100vh;
+}
+
+/* NeoBrutalist component classes */
+
+.neo-border {
+  border: 2px solid var(--color-fg);
+}
+
+.neo-shadow {
+  box-shadow: var(--shadow-solid-sm);
+}
+
+/* Card */
+.neo-card {
+  background: var(--color-card);
+  border: 2px solid var(--color-fg);
+  box-shadow: var(--shadow-solid);
+  padding: 1.5rem;
+}
+
+/* Button */
+.neo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.75rem 1.5rem;
+  cursor: pointer;
+  border: 2px solid var(--color-fg);
+  box-shadow: var(--shadow-button);
+  transition: all 0.1s ease;
+  background: var(--color-primary);
+  color: white;
+  text-decoration: none;
+}
+.neo-btn:hover {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-button-hover);
+}
+.neo-btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+.neo-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--shadow-button);
+}
+.neo-btn-danger {
+  background: var(--color-danger);
+  color: white;
+}
+.neo-btn-success {
+  background: var(--color-success);
+  color: white;
+}
+.neo-btn-secondary {
+  background: #E2E8F0;
+  color: var(--color-fg);
+}
+
+/* Input */
+.neo-input {
+  display: block;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  border: 2px solid var(--color-fg);
+  background: #fff;
+  color: var(--color-fg);
+  transition: box-shadow 0.1s;
+}
+.neo-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+/* Badge */
+.neo-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border: 2px solid var(--color-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.neo-badge-ok {
+  background: var(--color-success);
+  color: white;
+}
+.neo-badge-warn {
+  background: var(--color-primary-light);
+  color: white;
+}
+
+/* Diamond icon */
+.neo-diamond {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--color-primary);
+  border: 2px solid var(--color-fg);
+  margin-right: 6px;
+  transform: rotate(45deg);
+  vertical-align: middle;
+  position: relative;
+  top: -2px;
+}
+
+/* Toast animation */
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.animate-toast {
+  animation: toastIn 0.25s ease-out both;
+}
+
+/* Scrollbar styling for queue/history */
+.overflow-y-auto::-webkit-scrollbar {
+  width: 6px;
+}
+.overflow-y-auto::-webkit-scrollbar-thumb {
+  background: var(--color-fg);
+  border: 1px solid var(--color-fg);
+}
+
+/* Marquee animation for fullscreen queue ticker */
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+.overflow-y-auto::-webkit-scrollbar-track {
+  background: transparent;
 }

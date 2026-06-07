@@ -1,0 +1,48 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  pin       String?
+  createdAt DateTime @default(now()) @map("created_at")
+  songs     Song[]
+
+  @@map("rooms")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
+
+model Song {
+  id         String     @id @default(cuid())
+  roomId     String     @map("room_id")
+  room       Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  youtubeId  String     @map("youtube_id")
+  title      String     @default("Unknown Title")
+  thumbnail  String?
+  addedBy    String     @default("Anonim") @map("added_by")
+  status     SongStatus @default(QUEUED)
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  @@index([roomId, status])
+  @@map("songs")
+}
+
+enum SongStatus {
+  QUEUED
+  PLAYING
+  PLAYED
+  SKIPPED
+}

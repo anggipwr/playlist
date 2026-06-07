@@ -1,0 +1,35 @@
+services:
+  web:
+    build: .
+    container_name: jukebox-web
+    ports:
+      - "8094:3000"
+    environment:
+      DATABASE_URL: postgresql://prdkit@jukebox-db:5432/jukebox
+    depends_on:
+      - db
+    networks:
+      - jukebox-net
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    container_name: jukebox-db
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: prdkit
+      POSTGRES_DB: jukebox
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - jukebox_db:/var/lib/postgresql/data
+    networks:
+      - jukebox-net
+    restart: unless-stopped
+
+volumes:
+  jukebox_db:
+
+networks:
+  jukebox-net:
+    driver: bridge
