@@ -33,11 +33,25 @@ model Song {
   thumbnail  String?
   addedBy    String     @default("Anonim") @map("added_by")
   status     SongStatus @default(QUEUED)
+  votes      Int        @default(0)
   createdAt  DateTime   @default(now()) @map("created_at")
   updatedAt  DateTime   @updatedAt @map("updated_at")
+  votesRel   Vote[]
 
   @@index([roomId, status])
+  @@index([roomId, votes])
   @@map("songs")
+}
+
+model Vote {
+  id        String   @id @default(cuid())
+  songId    String   @map("song_id")
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  clientId  String   @map("client_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([songId, clientId])
+  @@map("song_votes")
 }
 
 enum SongStatus {

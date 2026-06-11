@@ -15,6 +15,7 @@ interface Song {
   thumbnail: string | null;
   addedBy: string;
   status: "QUEUED" | "PLAYING" | "PLAYED" | "SKIPPED";
+  votes: number;
   createdAt: string;
 }
 
@@ -242,6 +243,18 @@ export default function RoomPage() {
   const params = useParams();
   const roomSlug = params.roomSlug as string;
 
+  /* ---- anonymous client ID (for voting) ---- */
+  const [clientId, setClientId] = useState<string>("");
+  useEffect(() => {
+    const key = "playlist-client-id";
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = "anon-" + crypto.randomUUID().slice(0, 8);
+      localStorage.setItem(key, id);
+    }
+    setClientId(id);
+  }, []);
+
   /* ---- host session ---- */
   const [isHost, setIsHost] = useState(false);
   const [showPinForm, setShowPinForm] = useState(false);
@@ -290,6 +303,15 @@ export default function RoomPage() {
     }
   };
 
+  /* ---- vote tracking ---- */
+  const [votedIds, setVotedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`playlist-votes-${roomSlug}`);
+      if (raw) setVotedIds(new Set(JSON.parse(raw)));
+    } catch {}
+  }, [roomSlug]);
+
   /* ---- data ---- */
   const [songs, setSongs] = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
@@ -306,7 +328,8 @@ export default function RoomPage() {
   const playerWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { currentRef.current = current; }, [current]);
-  const addUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/${roomSlug}`;
+  const [addUrl, setAddUrl] = useState(`/${roomSlug}`);
+  useEffect(() => { setAddUrl(`${window.location.origin}/${roomSlug}`); }, [roomSlug]);
 
   /* ---- fetch ---- */
   const fetchQueue = useCallback(async (silent = false) => {
@@ -400,6 +423,89 @@ export default function RoomPage() {
     } catch { addToast("err", "Gagal"); }
   }, [addToast, fetchQueue, roomSlug]);
 
+  const toggleVote = useCallback(async (songId: string, songTitle: string) => {
+    if (!clientId) return;
+    const alreadyVoted = votedIds.has(songId);
+
+    // Optimistic update
+    setVotedIds((prev) => {
+      const next = new Set(prev);
+      if (alreadyVoted) next.delete(songId);
+      else next.add(songId);
+      return next;
+    });
+    // Update song vote count optimistically
+    setSongs((prev) =>
+      prev.map((s) =>
+        s.id === songId ? { ...s, votes: s.votes + (alreadyVoted ? -1 : 1) } : s
+      )
+    );
+
+    // Persist voted IDs to localStorage
+    try {
+      const key = `playlist-votes-${roomSlug}`;
+      const raw = localStorage.getItem(key);
+      const list: string[] = raw ? JSON.parse(raw) : [];
+      const updated = alreadyVoted
+        ? list.filter((id) => id !== songId)
+        : [...list, songId];
+      localStorage.setItem(key, JSON.stringify(updated));
+    } catch {}
+
+    try {
+      const res = await fetch(
+        `/api/rooms/${roomSlug}/queue/${songId}/vote`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId }),
+        }
+      );
+      const data = await res.json();
+      if (res.ok) {
+        if (data.action === "voted") {
+          addToast("ok", `👍 Voted "${songTitle.slice(0, 30)}"`);
+        } else {
+          addToast("info", `👍 Unvoted "${songTitle.slice(0, 30)}"`);
+        }
+        // Re-sync actual vote count from server
+        setTimeout(() => fetchQueue(true), 300);
+      } else {
+        // Rollback on failure
+        setVotedIds((prev) => {
+          const next = new Set(prev);
+          if (alreadyVoted) next.add(songId);
+          else next.delete(songId);
+          return next;
+        });
+        setSongs((prev) =>
+          prev.map((s) =>
+            s.id === songId
+              ? { ...s, votes: s.votes + (alreadyVoted ? 1 : -1) }
+              : s
+          )
+        );
+        addToast("err", data.error || "Gagal vote");
+      }
+    } catch {
+      // Rollback
+      setVotedIds((prev) => {
+        const next = new Set(prev);
+        if (alreadyVoted) next.add(songId);
+        else next.delete(songId);
+        return next;
+      });
+      setSongs((prev) =>
+        prev.map((s) =>
+          s.id === songId
+            ? { ...s, votes: s.votes + (alreadyVoted ? 1 : -1) }
+            : s
+        )
+      );
+      addToast("err", "Gagal terhubung");
+    }
+  }, [clientId, votedIds, roomSlug, addToast, fetchQueue]);
+
   const fetchHistory = useCallback(async () => {
     try {
       const res = await fetch(`/api/rooms/${roomSlug}/queue?all=1`);
@@ -452,6 +558,7 @@ export default function RoomPage() {
   const activeIds = useRef(new Set<string>());
   activeIds.current = new Set(songs.filter((s) => s.status === "QUEUED" || s.status === "PLAYING").map((s) => s.youtubeId));
   const isStale = Date.now() - lastFetchRef.current > 30000;
+  const hasVotedCurrent = current ? votedIds.has(current.id) : false;
 
   /* ================================================================ */
   return (
@@ -549,6 +656,23 @@ export default function RoomPage() {
                         <h2 className="font-display text-base truncate">{current.title}</h2>
                         <p className="text-sm text-muted">🎵 diminta oleh: <strong>{current.addedBy}</strong></p>
                       </div>
+                      {/* Vote on now-playing */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className={`text-xs font-bold min-w-[1.5rem] text-center ${hasVotedCurrent ? "text-primary" : "text-muted"}`}>
+                          {current.votes}
+                        </span>
+                        <button
+                          onClick={() => toggleVote(current.id, current.title)}
+                          className={`text-sm font-bold border-2 px-2 py-1 transition-all cursor-pointer ${
+                            hasVotedCurrent
+                              ? "bg-primary text-white border-primary shadow-solid-sm"
+                              : "bg-card text-muted border-fg/30 hover:border-primary hover:text-primary"
+                          }`}
+                          title={hasVotedCurrent ? "Batal vote" : "Vote lagu ini"}
+                        >
+                          {hasVotedCurrent ? "👎" : "👍"}
+                        </button>
+                      </div>
                       {isHost && <div className="flex gap-2 shrink-0"><Button variant="danger" size="sm" onClick={skipSong}>⏭ Skip</Button><Button variant="danger" size="sm" onClick={() => removeSong(current.id, current.title)}>🗑 Hapus</Button></div>}
                     </div>
                   </Card>
@@ -563,6 +687,7 @@ export default function RoomPage() {
                     {/* Song info — top left */}
                     <div className="absolute top-3 left-3 z-20 max-w-[60%] pointer-events-none">
                       <p className="text-white/80 text-xs md:text-sm truncate drop-shadow-lg">{current.title} — <span className="text-white/40">🎵 {current.addedBy}</span></p>
+                      {current.votes > 0 && <p className="text-white/50 text-[10px] mt-0.5 drop-shadow-lg">👍 {current.votes} vote</p>}
                     </div>
                     {/* QR floating */}
                     <div className="absolute bottom-3 right-3 z-20">
@@ -631,7 +756,9 @@ export default function RoomPage() {
               <div className="text-center py-8"><p className="text-muted text-sm">Antrean kosong. Tambah lagu!</p></div>
             ) : (
               <div className="divide-y-2 divide-dashed divide-fg/20 max-h-[55vh] overflow-y-auto">
-                {queued.map((s, i) => (
+                {queued.map((s, i) => {
+                  const hasVoted = votedIds.has(s.id);
+                  return (
                   <div key={s.id} className="flex items-center gap-3 py-3 px-2 hover:bg-primary/5">
                     <span className="font-display text-muted text-sm w-8 shrink-0 text-center">#{i + 1}</span>
                     {s.thumbnail ? <img src={s.thumbnail} alt="" className="w-20 h-11 object-cover border-2 border-fg shrink-0" loading="lazy" />
@@ -639,6 +766,23 @@ export default function RoomPage() {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm truncate">{s.title}</p>
                       <p className="text-xs text-muted">dari: <strong>{s.addedBy}</strong></p>
+                    </div>
+                    {/* Vote button & count */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className={`text-xs font-bold min-w-[1.5rem] text-center ${hasVoted ? "text-primary" : "text-muted"}`}>
+                        {s.votes > 0 ? s.votes : ""}
+                      </span>
+                      <button
+                        onClick={() => toggleVote(s.id, s.title)}
+                        className={`text-sm font-bold border-2 px-2 py-1 transition-all cursor-pointer ${
+                          hasVoted
+                            ? "bg-primary text-white border-primary shadow-solid-sm"
+                            : "bg-card text-muted border-fg/30 hover:border-primary hover:text-primary"
+                        }`}
+                        title={hasVoted ? "Batal vote" : "Vote lagu ini"}
+                      >
+                        {hasVoted ? "👍" : "👍"}
+                      </button>
                     </div>
                     {isHost && (
                       <div className="flex gap-1 shrink-0">
@@ -648,7 +792,8 @@ export default function RoomPage() {
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
